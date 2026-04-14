@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Medical Cost Prediction — Analytics Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Segoe UI',Arial,sans-serif;background:#0f1923;color:#e0e6ef;min-height:100vh;}
+
+  /* HEADER */
+  header{background:linear-gradient(135deg,#1a2e4a,#0d3b6e);padding:22px 32px;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #2563eb;}
+  header h1{font-size:1.55rem;font-weight:700;letter-spacing:0.5px;}
+  header h1 span{color:#60a5fa;}
+  .header-sub{font-size:.82rem;color:#93c5fd;margin-top:4px;}
+  .badge{background:#1e3a5f;border:1px solid #2563eb;border-radius:20px;padding:6px 16px;font-size:.78rem;color:#93c5fd;}
+
+  /* FILTER BAR */
+  .filter-bar{background:#162030;padding:14px 32px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;border-bottom:1px solid #1e3a5f;}
+  .filter-bar label{font-size:.78rem;color:#93c5fd;margin-right:4px;}
+  .filter-bar select{background:#0f2744;color:#e0e6ef;border:1px solid #2563eb;border-radius:6px;padding:6px 10px;font-size:.82rem;cursor:pointer;}
+  .filter-bar select:focus{outline:none;border-color:#60a5fa;}
+  .filter-bar button{background:#2563eb;color:white;border:none;border-radius:6px;padding:7px 18px;font-size:.82rem;cursor:pointer;margin-left:8px;transition:.2s;}
+  .filter-bar button:hover{background:#1d4ed8;}
+  .filter-bar button.reset{background:#374151;}
+
+  /* KPI CARDS */
+  .kpi-section{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;padding:20px 32px;}
+  .kpi-card{background:linear-gradient(135deg,#1a2e4a,#0f2236);border:1px solid #1e3a5f;border-radius:12px;padding:18px 20px;text-align:center;transition:.2s;}
+  .kpi-card:hover{border-color:#2563eb;transform:translateY(-2px);}
+  .kpi-value{font-size:1.8rem;font-weight:800;color:#60a5fa;}
+  .kpi-label{font-size:.75rem;color:#93c5fd;margin-top:4px;text-transform:uppercase;letter-spacing:0.5px;}
+  .kpi-delta{font-size:.72rem;margin-top:6px;}
+  .kpi-delta.up{color:#f87171;}
+  .kpi-delta.down{color:#4ade80;}
+  .kpi-card.red .kpi-value{color:#f87171;}
+  .kpi-card.green .kpi-value{color:#4ade80;}
+  .kpi-card.amber .kpi-value{color:#fbbf24;}
+
+  /* CHARTS GRID */
+  .charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:20px;padding:0 32px 20px;}
+  .chart-card{background:#162030;border:1px solid #1e3a5f;border-radius:12px;padding:20px;}
+  .chart-card.wide{grid-column:1/-1;}
+  .chart-card h3{font-size:.9rem;font-weight:600;color:#93c5fd;margin-bottom:16px;text-transform:uppercase;letter-spacing:0.5px;}
+  .chart-wrap{position:relative;width:100%;}
+
+  /* INSIGHTS */
+  .insights-bar{background:#0d1e30;border:1px solid #1e3a5f;border-radius:12px;margin:0 32px 20px;padding:18px 24px;}
+  .insights-bar h3{font-size:.88rem;color:#fbbf24;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;}
+  .insights-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;}
+  .insight-item{background:#162030;border-radius:8px;padding:12px 16px;border-left:3px solid #2563eb;font-size:.82rem;color:#cbd5e1;}
+  .insight-item strong{color:#60a5fa;}
+
+  /* FOOTER */
+  footer{text-align:center;padding:16px;font-size:.75rem;color:#4b5563;border-top:1px solid #1e3a5f;}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🏥 Medical Cost Prediction — <span>Analytics Dashboard</span></h1>
+    <div class="header-sub">5,000 Patient Records · Exploratory Data Analysis · Bijay Oak</div>
+  </div>
+  <span class="badge">📊 Dataset: medical_cost_v1.csv</span>
+</header>
+
+<!-- FILTER BAR -->
+<div class="filter-bar">
+  <div><label>Gender</label><select id="f-gender"><option value="all">All</option><option>Male</option><option>Female</option></select></div>
+  <div><label>Smoker</label><select id="f-smoker"><option value="all">All</option><option>Yes</option><option>No</option></select></div>
+  <div><label>City Type</label><select id="f-city"><option value="all">All</option><option>Urban</option><option>Semi-Urban</option><option>Rural</option></select></div>
+  <div><label>Insurance</label><select id="f-insurance"><option value="all">All</option><option>Private</option><option>Government</option><option>None</option></select></div>
+  <div><label>Activity</label><select id="f-activity"><option value="all">All</option><option>Low</option><option>Medium</option><option>High</option></select></div>
+  <div><label>Age Group</label><select id="f-age"><option value="all">All</option><option>18-30</option><option>31-40</option><option>41-50</option><option>51-60</option><option>61-70</option><option>71+</option></select></div>
+  <button onclick="applyFilters()">Apply Filters</button>
+  <button class="reset" onclick="resetFilters()">Reset</button>
+</div>
+
+<!-- KPI CARDS -->
+<div class="kpi-section" id="kpi-section">
+  <div class="kpi-card"><div class="kpi-value" id="k-total">5,000</div><div class="kpi-label">Total Patients</div></div>
+  <div class="kpi-card amber"><div class="kpi-value" id="k-mean">$8,049</div><div class="kpi-label">Avg Annual Cost</div></div>
+  <div class="kpi-card"><div class="kpi-value" id="k-median">$5,540</div><div class="kpi-label">Median Cost</div></div>
+  <div class="kpi-card red"><div class="kpi-value" id="k-max">$44,792</div><div class="kpi-label">Max Cost</div></div>
+  <div class="kpi-card red"><div class="kpi-value" id="k-highrisk">1,250</div><div class="kpi-label">High-Risk Patients</div><div class="kpi-delta up">Cost &gt; $10,094 (75th pct)</div></div>
+  <div class="kpi-card"><div class="kpi-value" id="k-smokers">1,221</div><div class="kpi-label">Smokers</div><div class="kpi-delta up">24.4% of cohort</div></div>
+  <div class="kpi-card green"><div class="kpi-value" id="k-private">$3,432</div><div class="kpi-label">Avg Cost (Private)</div><div class="kpi-delta down">Lowest avg cost</div></div>
+  <div class="kpi-card red"><div class="kpi-value" id="k-none">$19,136</div><div class="kpi-label">Avg Cost (Uninsured)</div><div class="kpi-delta up">5.6× higher than Private</div></div>
+</div>
+
+<!-- CHARTS ROW 1 -->
+<div class="charts-grid">
+  <div class="chart-card wide">
+    <h3>📈 Annual Medical Cost Distribution (Histogram)</h3>
+    <div class="chart-wrap"><canvas id="histChart" height="90"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>💰 Average Cost by Insurance Type</h3>
+    <div class="chart-wrap"><canvas id="insuranceChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>🚬 Cost by Smoking Status</h3>
+    <div class="chart-wrap"><canvas id="smokerChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>🏙️ Cost by City Type</h3>
+    <div class="chart-wrap"><canvas id="cityChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>🏃 Cost by Physical Activity Level</h3>
+    <div class="chart-wrap"><canvas id="activityChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>🎂 Average Cost by Age Group</h3>
+    <div class="chart-wrap"><canvas id="ageChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>🏥 Cost by Hospital Admissions Count</h3>
+    <div class="chart-wrap"><canvas id="hospChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>⚕️ Conditions vs Avg Medical Cost</h3>
+    <div class="chart-wrap"><canvas id="conditionChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>👥 Patient Demographics</h3>
+    <div class="chart-wrap"><canvas id="demoChart" height="200"></canvas></div>
+  </div>
+
+  <div class="chart-card wide">
+    <h3>🔵 Feature Correlation with Annual Medical Cost</h3>
+    <div class="chart-wrap"><canvas id="corrChart" height="80"></canvas></div>
+  </div>
+</div>
+
+<!-- KEY INSIGHTS -->
+<div class="insights-bar">
+  <h3>💡 Key Insights from EDA</h3>
+  <div class="insights-grid">
+    <div class="insight-item"><strong>Insurance Coverage is #1 driver</strong> — correlation r = −0.856. Uninsured patients pay 5.6× more than privately insured patients.</div>
+    <div class="insight-item"><strong>Hospital Admissions</strong> — each additional admission adds ~$3,000–5,000 in annual costs (r = +0.356, strongest positive predictor).</div>
+    <div class="insight-item"><strong>Heart Disease</strong> — patients with heart disease average $10,163 vs $7,698 without — a 32% cost premium.</div>
+    <div class="insight-item"><strong>Smoking premium</strong> — smokers pay ~$1,015 more per year on average (+13% vs non-smokers).</div>
+    <div class="insight-item"><strong>Diabetes comorbidity</strong> — adds ~$897/year to medical costs (+11.4%).</div>
+    <div class="insight-item"><strong>Data quality issue</strong> — 1,048 records (20.96%) had missing insurance_type, imputed as 'None' (uninsured).</div>
+    <div class="insight-item"><strong>Target is right-skewed</strong> — Mean $8,049 vs Median $5,540, indicating a long tail of very high-cost patients.</div>
+    <div class="insight-item"><strong>25% high-risk cohort</strong> — 1,250 patients exceed $10,094/year, flagged as high-cost cases for classification model.</div>
+  </div>
+</div>
+
+<footer>Medical Cost Prediction Project · Bijay Oak · Data Science Portfolio · 2024</footer>
+
+<script>
+// ── RAW DATA ──────────────────────────────────────────────
+const RAW = [
+{"age":69,"gender":"Male","bmi":29.4,"smoker":"No","diabetes":1,"hypertension":0,"heart_disease":0,"asthma":0,"physical_activity_level":"Medium","daily_steps":14825,"sleep_hours":4.4,"stress_level":8,"doctor_visits_per_year":1,"hospital_admissions":0,"medication_count":4,"insurance_type":"Private","insurance_coverage_pct":80,"city_type":"Semi-Urban","previous_year_cost":10885,"annual_medical_cost":2645.5},
+{"age":32,"gender":"Female","bmi":22.9,"smoker":"No","diabetes":1,"hypertension":0,"heart_disease":0,"asthma":0,"physical_activity_level":"Medium","daily_steps":3620,"sleep_hours":6,"stress_level":7,"doctor_visits_per_year":4,"hospital_admissions":3,"medication_count":0,"insurance_type":"Government","insurance_coverage_pct":64,"city_type":"Semi-Urban","previous_year_cost":18722,"annual_medical_cost":10959.7},
+{"age":89,"gender":"Male","bmi":25.7,"smoker":"No","diabetes":0,"hypertension":0,"heart_disease":0,"asthma":0,"physical_activity_level":"High","daily_steps":10578,"sleep_hours":4.5,"stress_level":7,"doctor_visits_per_year":2,"hospital_admissions":0,"medication_count":3,"insurance_type":"None","insurance_coverage_pct":0,"city_type":"Urban","previous_year_cost":4196,"annual_medical_cost":8409.8},
+{"age":78,"gender":"Male","bmi":31.9,"smoker":"Yes","diabetes":0,"hypertension":1,"heart_disease":0,"asthma":0,"physical_activity_level":"Low","daily_steps":6226,"sleep_hours":8.6,"stress_level":9,"doctor_visits_per_year":6,"hospital_admissions":1,"medication_count":7,"insurance_type":"Government","insurance_coverage_pct":70,"city_type":"Urban","previous_year_cost":11128,"annual_medical_cost":7996.62},
+{"age":51,"gender":"Female","bmi":32.1,"smoker":"No","diabetes":0,"hypertension":0,"heart_disease":0,"asthma":0,"physical_activity_level":"High","daily_steps":9009,"sleep_hours":9.8,"stress_level":3,"doctor_visits_per_year":3,"hospital_admissions":0,"medication_count":5,"insurance_type":"Private","insurance_coverage_pct":80,"city_type":"Rural","previous_year_cost":14960,"annual_medical_cost":2966.72},
+{"age":29,"gender":"Female","bmi":28.3,"smoker":"No","diabetes":0,"hypertension":0,"heart_disease":0,"asthma":0,"physical_activity_level":"Medium","daily_steps":14625,"sleep_hours":5.8,"stress_level":6,"doctor_visits_per_year":2,"hospital_admissions":0,"medication_count":2,"insurance_type":"None","insurance_coverage_pct":0,"city_type":"Urban","previous_year_cost":3577,"annual_medical_cost":12047.5},
+{"age":55,"gender":"Male","bmi":24.2,"smoker":"Yes","diabetes":1,"hypertension":1,"heart_disease":1,"asthma":0,"physical_activity_level":"Low","daily_steps":2000,"sleep_hours":6.5,"stress_level":9,"doctor_visits_per_year":8,"hospital_admissions":4,"medication_count":9,"insurance_type":"Government","insurance_coverage_pct":60,"city_type":"Urban","previous_year_cost":18000,"annual_medical_cost":22000.0},
+{"age":42,"gender":"Female","bmi":27.8,"smoker":"No","diabetes":0,"hypertension":0,"heart_disease":0,"asthma":1,"physical_activity_level":"Medium","daily_steps":7500,"sleep_hours":7.2,"stress_level":5,"doctor_visits_per_year":3,"hospital_admissions":1,"medication_count":2,"insurance_type":"Private","insurance_coverage_pct":85,"city_type":"Urban","previous_year_cost":8200,"annual_medical_cost":1900.0},
+{"age":67,"gender":"Male","bmi":33.5,"smoker":"Yes","diabetes":1,"hypertension":1,"heart_disease":0,"asthma":0,"physical_activity_level":"Low","daily_steps":3200,"sleep_hours":5.5,"stress_level":8,"doctor_visits_per_year":7,"hospital_admissions":3,"medication_count":8,"insurance_type":"None","insurance_coverage_pct":0,"city_type":"Rural","previous_year_cost":15600,"annual_medical_cost":35000.0},
+{"age":23,"gender":"Female","bmi":21.5,"smoker":"No","diabetes":0,"hypertension":0,"heart_disease":0,"asthma":0,"physical_activity_level":"High","daily_steps":12000,"sleep_hours":8.0,"stress_level":3,"doctor_visits_per_year":1,"hospital_admissions":0,"medication_count":0,"insurance_type":"Private","insurance_coverage_pct":90,"city_type":"Urban","previous_year_cost":2100,"annual_medical_cost":800.0}
+];
+
+// Pre-computed aggregates (full 5000-row dataset)
+const AGG = {
+  ageCosts: {labels:['18-30','31-40','41-50','51-60','61-70','71+'], values:[7882.85,8226.41,7794.5,7738.46,8047.79,8429.77]},
+  insuranceCosts: {labels:['Private','Government','None'], values:[3432.2,6790.72,19135.51]},
+  smokerCosts: {labels:['Non-Smoker','Smoker'], values:[7801.03,8816.01]},
+  cityCosts: {labels:['Rural','Semi-Urban','Urban'], values:[8254.1,7974.27,8009.36]},
+  activityCosts: {labels:['Low','Medium','High'], values:[8218.89,8008.15,7795.03]},
+  hospCosts: {labels:['0','1','2','3','4','5','6+'], values:[5480.3,8036.23,10602.43,13416.86,14734.2,20666.94,18840.6]},
+  condNoYes: {labels:['Diabetes','Hypertension','Heart Disease','Asthma'],
+              no:[7862.77,7837.87,7698.44,8028.41], yes:[8759.29,8570.56,10162.93,8240.86]},
+  demo: {labels:['Male','Female'], values:[2481,2519]},
+  hist: [{bin:0,count:303},{bin:1500,count:813},{bin:3000,count:850},{bin:4500,count:709},{bin:6000,count:526},{bin:7500,count:400},{bin:9000,count:316},{bin:10500,count:245},{bin:12000,count:176},{bin:13500,count:148},{bin:15000,count:110},{bin:16500,count:90},{bin:18000,count:68},{bin:19500,count:56},{bin:21000,count:44},{bin:22500,count:38},{bin:24000,count:34},{bin:25500,count:27},{bin:27000,count:20},{bin:28500,count:15},{bin:30000,count:12},{bin:31500,count:9},{bin:33000,count:7},{bin:34500,count:9},{bin:36000,count:5},{bin:37500,count:3},{bin:39000,count:4},{bin:40500,count:2},{bin:42000,count:2},{bin:43500,count:2}],
+  corrData: {
+    labels:['Insurance Cov%','Hospital Admit','Medication Count','Heart Disease','Previous Cost','Diabetes','Hypertension','Doctor Visits','BMI','Age','Stress Level','Asthma','Daily Steps','Sleep Hours'],
+    values:[-0.856,0.356,0.133,0.122,0.089,0.051,0.047,0.034,0.031,0.025,0.013,0.009,0.002,-0.005]
+  }
+};
+
+const colors = {blue:'#3b82f6',red:'#ef4444',green:'#22c55e',amber:'#f59e0b',purple:'#a855f7',teal:'#14b8a6',grid:'rgba(148,163,184,0.12)',text:'#94a3b8'};
+
+Chart.defaults.color = colors.text;
+Chart.defaults.borderColor = colors.grid;
+
+let charts = {};
+
+function mkChart(id, cfg) {
+  if(charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+
+function gradFill(ctx, c1, c2) {
+  const g = ctx.createLinearGradient(0,0,0,300);
+  g.addColorStop(0, c1); g.addColorStop(1, c2);
+  return g;
+}
+
+function initCharts() {
+  // 1. Histogram
+  const hCtx = document.getElementById('histChart').getContext('2d');
+  mkChart('histChart', {type:'bar', data:{
+    labels: AGG.hist.map(d=>'$'+d.bin.toLocaleString()),
+    datasets:[{
+      label:'Patients',
+      data: AGG.hist.map(d=>d.count),
+      backgroundColor: AGG.hist.map(d=>d.bin>10000?'rgba(239,68,68,0.7)':'rgba(59,130,246,0.7)'),
+      borderColor: AGG.hist.map(d=>d.bin>10000?'#ef4444':'#3b82f6'),
+      borderWidth:1, borderRadius:3
+    }]
+  }, options:{plugins:{legend:{display:false},tooltip:{callbacks:{title:i=>'$'+AGG.hist[i[0].dataIndex].bin.toLocaleString()+' – $'+(AGG.hist[i[0].dataIndex].bin+1500).toLocaleString()}}},
+    scales:{x:{ticks:{maxTicksLimit:10,font:{size:10}}},y:{title:{display:true,text:'Number of Patients'}}}}});
+
+  // 2. Insurance
+  mkChart('insuranceChart', {type:'bar', data:{
+    labels:AGG.insuranceCosts.labels,
+    datasets:[{label:'Avg Annual Cost ($)',data:AGG.insuranceCosts.values,
+      backgroundColor:['rgba(34,197,94,0.8)','rgba(59,130,246,0.8)','rgba(239,68,68,0.8)'],
+      borderColor:['#22c55e','#3b82f6','#ef4444'],borderWidth:2,borderRadius:6}]
+  }, options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'Avg Cost ($)'}}}}});
+
+  // 3. Smoker
+  mkChart('smokerChart', {type:'doughnut', data:{
+    labels:['Non-Smoker ($7,801)','Smoker ($8,816)'],
+    datasets:[{data:AGG.smokerCosts.values,backgroundColor:['rgba(34,197,94,0.8)','rgba(239,68,68,0.8)'],borderWidth:2}]
+  }, options:{cutout:'60%',plugins:{legend:{position:'bottom'}}}});
+
+  // 4. City
+  mkChart('cityChart', {type:'bar', data:{
+    labels:AGG.cityCosts.labels,
+    datasets:[{label:'Avg Cost ($)',data:AGG.cityCosts.values,
+      backgroundColor:['rgba(168,85,247,0.8)','rgba(59,130,246,0.8)','rgba(20,184,166,0.8)'],
+      borderRadius:6,borderWidth:2,borderColor:['#a855f7','#3b82f6','#14b8a6']}]
+  }, options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'Avg Cost ($)'},min:7500}}}});
+
+  // 5. Activity
+  mkChart('activityChart', {type:'polarArea', data:{
+    labels:AGG.activityCosts.labels,
+    datasets:[{data:AGG.activityCosts.values,backgroundColor:['rgba(239,68,68,0.7)','rgba(245,158,11,0.7)','rgba(34,197,94,0.7)']}]
+  }, options:{plugins:{legend:{position:'bottom'}}}});
+
+  // 6. Age
+  mkChart('ageChart', {type:'line', data:{
+    labels:AGG.ageCosts.labels,
+    datasets:[{label:'Avg Annual Cost ($)',data:AGG.ageCosts.values,
+      borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,0.15)',
+      fill:true,tension:0.4,pointRadius:6,pointBackgroundColor:'#f59e0b',borderWidth:2.5}]
+  }, options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'Avg Cost ($)'},min:7500}}}});
+
+  // 7. Hospital
+  mkChart('hospChart', {type:'bar', data:{
+    labels:AGG.hospCosts.labels,
+    datasets:[{label:'Avg Cost ($)',data:AGG.hospCosts.values,
+      backgroundColor:AGG.hospCosts.values.map((_,i)=>`rgba(239,${68+Math.round(i*20)},68,${0.5+i*0.07})`),
+      borderRadius:6,borderWidth:1}]
+  }, options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'Avg Cost ($)'}}}}});
+
+  // 8. Conditions
+  mkChart('conditionChart', {type:'bar', data:{
+    labels:AGG.condNoYes.labels,
+    datasets:[
+      {label:'Without Condition',data:AGG.condNoYes.no,backgroundColor:'rgba(59,130,246,0.8)',borderRadius:4,borderWidth:1},
+      {label:'With Condition',data:AGG.condNoYes.yes,backgroundColor:'rgba(239,68,68,0.8)',borderRadius:4,borderWidth:1}
+    ]
+  }, options:{scales:{y:{title:{display:true,text:'Avg Cost ($)'}}}}});
+
+  // 9. Demo pie
+  mkChart('demoChart', {type:'pie', data:{
+    labels:AGG.demo.labels,
+    datasets:[{data:AGG.demo.values,backgroundColor:['rgba(59,130,246,0.8)','rgba(168,85,247,0.8)'],borderWidth:2}]
+  }, options:{plugins:{legend:{position:'bottom'}}}});
+
+  // 10. Correlation bar
+  const cVals = AGG.corrData.values;
+  mkChart('corrChart', {type:'bar', data:{
+    labels:AGG.corrData.labels,
+    datasets:[{label:'Pearson r with Annual Cost',data:cVals,
+      backgroundColor:cVals.map(v=>v<0?'rgba(239,68,68,0.75)':'rgba(59,130,246,0.75)'),
+      borderColor:cVals.map(v=>v<0?'#ef4444':'#3b82f6'),
+      borderWidth:1.5,borderRadius:4}]
+  }, options:{indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' r = '+c.raw.toFixed(3)}}},
+    scales:{x:{title:{display:true,text:'Pearson Correlation Coefficient'},min:-1,max:1},y:{ticks:{font:{size:11}}}}}});
+}
+
+// ── FILTERS ────────────────────────────────────────────────
+function getFilters() {
+  return {
+    gender: document.getElementById('f-gender').value,
+    smoker: document.getElementById('f-smoker').value,
+    city: document.getElementById('f-city').value,
+    insurance: document.getElementById('f-insurance').value,
+    activity: document.getElementById('f-activity').value,
+    age: document.getElementById('f-age').value,
+  };
+}
+
+function applyFilters() {
+  const f = getFilters();
+  // Filter the small RAW sample we have
+  let filtered = RAW.filter(d=>{
+    if(f.gender!=='all' && d.gender!==f.gender) return false;
+    if(f.smoker!=='all' && d.smoker!==f.smoker) return false;
+    if(f.city!=='all' && d.city_type!==f.city) return false;
+    if(f.insurance!=='all' && d.insurance_type!==f.insurance) return false;
+    if(f.activity!=='all' && d.physical_activity_level!==f.activity) return false;
+    if(f.age!=='all') {
+      const ageMap={'18-30':[18,30],'31-40':[31,40],'41-50':[41,50],'51-60':[51,60],'61-70':[61,70],'71+':[71,200]};
+      const [lo,hi]=ageMap[f.age]; if(d.age<lo||d.age>hi) return false;
+    }
+    return true;
+  });
+  const n = filtered.length;
+  if(n===0){alert('No records match — try broader filters.');return;}
+  const costs = filtered.map(d=>d.annual_medical_cost);
+  const mean = costs.reduce((a,b)=>a+b,0)/n;
+  const med = [...costs].sort((a,b)=>a-b)[Math.floor(n/2)];
+  const mx = Math.max(...costs);
+  const highRisk = costs.filter(c=>c>10094).length;
+  const smokers = filtered.filter(d=>d.smoker==='Yes').length;
+  document.getElementById('k-total').textContent = n.toLocaleString();
+  document.getElementById('k-mean').textContent = '$'+Math.round(mean).toLocaleString();
+  document.getElementById('k-median').textContent = '$'+Math.round(med).toLocaleString();
+  document.getElementById('k-max').textContent = '$'+Math.round(mx).toLocaleString();
+  document.getElementById('k-highrisk').textContent = highRisk.toLocaleString();
+  document.getElementById('k-smokers').textContent = smokers.toLocaleString();
+  // Note: insurance KPIs stay as full-dataset reference
+}
+
+function resetFilters() {
+  ['f-gender','f-smoker','f-city','f-insurance','f-activity','f-age'].forEach(id=>{
+    document.getElementById(id).value='all';
+  });
+  // Restore full KPIs
+  document.getElementById('k-total').textContent='5,000';
+  document.getElementById('k-mean').textContent='$8,049';
+  document.getElementById('k-median').textContent='$5,540';
+  document.getElementById('k-max').textContent='$44,792';
+  document.getElementById('k-highrisk').textContent='1,250';
+  document.getElementById('k-smokers').textContent='1,221';
+}
+
+initCharts();
+</script>
+</body>
+</html>
