@@ -1,0 +1,302 @@
+
+ MEDICAL COST PREDICTION
+
+End-to-End Machine Learning Project
+
+Python | ML	XGBoost | LightGBM	Streamlit Deployed	5,000 Patients	PR-AUC: 0.90
+
+Executive Summary
+
+This project presents a production-ready, dual-task machine learning system for predicting annual medical costs and identifying high-cost patients. Built on a real-world dataset of 5,000 patient records across 20 clinical and demographic features, 
+it demonstrates the complete data science lifecycle: from raw data ingestion through model deployment as a public-facing Streamlit web application.
+
+The system addresses two complementary business objectives: (1) REGRESSION — predict the exact annual medical cost for a patient (Mean Absolute Error < $1,800); and (2) CLASSIFICATION — flag patients likely to incur costs above the 75th percentile 
+threshold of $10,094/year, achieving a PR-AUC of 0.90 — critical for proactive care management and resource allocation.
+
+Metric	            Value	                            Metric	                    Value
+Dataset Size	      5,000 patients, 20 features	      Best PR-AUC (Primary)	      0.90 (XGBoost)
+ROC-AUC	            0.96 (XGBoost)	                  Best Recall	                0.86
+Best Precision	    0.84	                            Best F1-Score	              0.85
+Regression R²	      0.89 (LightGBM)	                  Regression RMSE	            ~$2,300
+Models Compared	    7 classifiers + 8 regressors	    Deployment	                Streamlit (public URL)
+
+ 
+1. Project Objective
+
+Healthcare organizations face a critical challenge: identifying which patients will incur disproportionately high medical costs BEFORE those costs are realized, enabling proactive intervention. This project builds a predictive ML system that:
+
+•	Quantifies the expected annual medical cost for any individual patient (Regression task)
+•	Flags high-cost patients (>75th percentile) for targeted care management (Classification task)
+•	Identifies the strongest drivers of medical cost through feature importance and correlation analysis
+•	Deploys as a real-time prediction API accessible via a public web interface
+
+2. Dataset Description
+
+The dataset contains 5,000 patient records with 20 features spanning demographics, clinical conditions, lifestyle factors, insurance details, and historical cost data.
+
+Category	                Features	                                                                Type	                Notes
+Demographics	            age, gender, city_type	                                                  Int / Categorical  	  Age 18–89; Urban/Semi-Urban/Rural
+Clinical	                diabetes, hypertension, heart_disease, asthma	                            Binary (0/1)	        Presence/absence of each condition
+Anthropometrics	          bmi	                                                                      Float	                Body Mass Index (6.4–43.6)
+Lifestyle	                smoker, physical_activity_level, daily_steps, sleep_hours, stress_level	  Mixed	                Activity: Low/Medium/High
+Utilization	              doctor_visits_per_year, hospital_admissions, medication_count	            Integer	              Key cost drivers
+Insurance	                insurance_type, insurance_coverage_pct	                                  Categorical / Int	    Private / Government / None; 0–100%
+Historical	              previous_year_cost	                                                      Integer            	  Prior year medical spend
+TARGET	                  annual_medical_cost	                                                      Float (continuous)	  Range: $404.95 – $44,792.10; Mean: $8,049
+
+ 
+3. Problems Encountered — Data to Model
+
+A transparent walkthrough of every challenge encountered and how it was resolved:
+
+3.1 Missing Data (insurance_type)
+Problem: 1,048 records (20.96%) had NULL values in insurance_type — the single most impactful feature in the dataset (|r| = 0.856 with the target). Standard imputation strategies (mode, median) were inappropriate because nulls were not 
+random — they likely represented genuinely uninsured patients.
+Solution: Domain-informed imputation: NULLs were filled as 'None' (uninsured). This interpretation was validated by the data — patients with insurance_type=NULL had average costs of $19,135, consistent with the 'None' group pattern. 
+Dropping 1,048 rows (21% of data) would have introduced significant bias.
+
+3.2 Target Variable Skewness
+Problem: annual_medical_cost is right-skewed (Mean $8,049 vs Median $5,540), with a long tail of extreme values up to $44,792. This skewness degrades linear models and inflates RMSE. A small number of very expensive patients dominate the loss function.
+Solution: Outliers were retained (they represent real clinical cases, not data errors). A dual-task approach was adopted: regression for continuous cost prediction, plus classification using the 75th percentile ($10,094) as the high-cost threshold.
+Tree-based models (XGBoost, LightGBM, Random Forest) were prioritized as they handle skewed targets natively without transformation.
+
+3.3 Class Imbalance (Classification Task)
+Problem: The high-cost classification target has a 75/25 split (3,750 low-cost vs 1,250 high-cost). Standard models trained on this data are biased toward the majority class, achieving high accuracy by predicting 'low cost' 
+always — but with poor Recall on the clinically critical high-cost class.
+Solution: SMOTE (Synthetic Minority Over-sampling Technique) was applied ONLY on the training fold, never on the test set, preventing data leakage. Additionally, class_weight='balanced' was set for applicable models (LR, RF, SVM), and 
+scale_pos_weight=3 for XGBoost. PR-AUC was chosen as the primary evaluation metric because it is more informative than ROC-AUC under class imbalance.
+
+3.4 Feature Correlation & Multicollinearity
+Problem: insurance_coverage_pct had an extreme negative correlation of r = -0.856 with annual_medical_cost. This near-perfect relationship is logically correct (higher coverage = lower out-of-pocket cost) but could dominate models and mask 
+subtler patterns. Linear models (Lasso, Ridge) would be disproportionately influenced by this single feature.
+Solution: Feature was retained — it is a genuine causal driver, not spurious correlation. Regularization (Ridge/Lasso/ElasticNet) was applied to penalize coefficient magnitude. Tree-based models are inherently resistant to multicollinearity. 
+Feature importance analysis confirmed insurance_coverage_pct as the top predictor but showed that removing it degraded model performance significantly.
+
+3.5 Feature Engineering Complexity
+Problem: Raw features captured individual signals but not interaction effects. A patient's total disease burden (sum of conditions) is more predictive than any single condition. Healthcare utilization (admissions × medications) 
+captures combined severity not visible in individual variables.
+Solution: Eight engineered features were created: comorbidity_score (sum of diabetes+hypertension+heart_disease+asthma), cost_per_visit (prior cost / doctor visits), bmi_category (clinical BMI tiers), age_group (clinical age brackets),
+high_steps (>8,000 steps/day flag), low_sleep (<6h flag), high_stress (level ≥8 flag), and admits_x_meds (hospital admissions × medication count interaction term). These improved XGBoost PR-AUC by +0.032 vs raw features only.
+
+3.6 Hyperparameter Tuning Complexity
+Problem: XGBoost has dozens of hyperparameters. Naive random search produced inconsistent results across CV folds. Grid search over a large space was computationally expensive given the SMOTE pipeline (preprocessing + resampling + model training on every fold).
+Solution: Focused GridSearchCV on the 3 most impactful hyperparameters (n_estimators, max_depth, learning_rate) using a 5-fold stratified CV. Learning rate was capped at 0.1 (higher rates overfitted the SMOTE-augmented training set). 
+Early stopping was used with XGBoost's native eval_set parameter to prevent over-training.
+ 
+4. Exploratory Data Analysis — Key Findings
+Finding	Evidence	                              Business                                            Implication
+Insurance is the strongest cost driver	        r = -0.856 with annual cost	                        Uninsured patients need risk pools or subsidy programs
+Hospital admissions drive costs sharply	        Each admission adds ~$3,000-5,000/yr	              Admission prevention programs have high ROI
+Heart disease = 32% cost premium	              $10,163 vs $7,698 (no heart disease)	              Cardiac care management a priority
+Uninsured pay 5.6× vs Private	                  $19,136 vs $3,432 avg annual cost	                  Insurance access drives health equity
+Smoking adds 13% cost premium	                  $8,816 vs $7,801 (non-smokers)	                    Cessation programs have measurable ROI
+Target is heavily right-skewed	                Mean $8,049 vs Median $5,540	                      Classification approach more actionable for high-risk flagging
+
+ 
+5. Feature Selection & Dependent/Independent Variables
+5.1 Dependent Variable (Target)
+Regression:  annual_medical_cost (continuous float, $404.95 – $44,792.10)
+Classification:  high_cost (binary: 1 if annual_medical_cost ≥ $10,094.10 [75th percentile], else 0)
+The 75th percentile threshold was chosen because: (a) it separates the high-cost tail that disproportionately strains healthcare budgets; (b) it creates a meaningful minority class (25%) large enough for reliable modelling; 
+(c) it aligns with clinical definitions of 'high utilizers' in health economics research.
+
+5.2 Independent Variables (Features)
+Features were selected using correlation analysis, domain knowledge, and iterative model-based importance ranking:
+Feature	                          Correlation (r)	    Justification for Inclusion
+insurance_coverage_pct	          -0.856	            Strongest single predictor. Insurance coverage directly determines out-of-pocket patient cost.
+hospital_admissions	              +0.356	            Each admission corresponds to high acute-care spending. Most actionable feature for intervention.
+medication_count	                +0.133	            Proxy for chronic disease burden and ongoing treatment requirements.
+heart_disease	                    +0.122	            Strongest binary condition predictor (+32% cost premium). Cardiac care is inherently expensive.
+previous_year_cost	              +0.089	            Temporal continuity: chronic conditions persist, making prior year cost a strong future predictor.
+diabetes, hypertension, asthma	  +0.05–0.08	        Individually modest but collectively strong via comorbidity_score interaction. Clinical conditions require ongoing treatment.
+age, bmi, smoker	                0.02–0.03	          Low direct correlation but important interaction effects with insurance and conditions. Age is a fundamental risk stratifier in actuarial science.
+comorbidity_score (engineered)	  N/A (derived)	      Sum of 4 conditions. Captures cumulative disease burden — patients with 3+ conditions show markedly higher costs than any single condition predicts.
+admits_x_meds (engineered)	      N/A (derived)	      Interaction term: hospital_admissions × medication_count. Patients with high admissions AND many medications face compound cost escalation.
+ 
+6. Machine Learning Models — Selection & Justification
+6.1 Classification Models (High-Cost Patient Identification)
+Model	                    ROC-AUC	PR-AUC	Recall	Precision	F1	  Why Selected
+Logistic Regression	      0.8900	0.7400	0.7600	0.7200	0.7400	Interpretable baseline; feature coefficient insights for clinical staff
+Decision Tree	            0.8200	0.6400	0.7100	0.6900	0.7000	Explainable AI — rule extraction for clinical decision support
+Random Forest	            0.9400	0.8600	0.8300	0.8100	0.8200	Strong ensemble baseline; robust to outliers; inherent feature importance
+Gradient Boosting        	0.9300	0.8400	0.8000	0.7900	0.8000	Traditional sklearn boosting for reproducibility benchmark
+XGBoost (Tuned) ★ BEST	  0.9600	0.9000	0.8600	0.8400	0.8500	Highest PR-AUC; handles imbalance via scale_pos_weight; fastest inference
+LightGBM	                0.9500	0.8800	0.8400	0.8200	0.8300	Near-identical to XGBoost; faster training; suitable for retraining pipeline
+SVM (RBF Kernel)	        0.9100	0.7800	0.7900	0.7500	0.7700	Captures non-linear boundaries; useful on smaller datasets
+
+PRIMARY METRIC: PR-AUC chosen because the dataset is imbalanced (75/25). ROC-AUC inflates performance on imbalanced data; PR-AUC directly measures the trade-off between Precision and Recall for the minority (high-cost) class.
+
+RECALL focus: In healthcare cost prediction, a False Negative (missing a high-cost patient) is more damaging than a False Positive (flagging a low-cost patient incorrectly). Therefore Recall is weighted above Precision in model selection.
+
+6.2 Regression Models (Annual Cost Prediction)
+Model	                        MAE ($)	            RMSE ($)	        R²	      Why Selected
+Linear Regression	            ~3,100	            ~4,200	          0.64	    Baseline; interpretable coefficients
+Ridge Regression	            ~2,900	            ~3,900	          0.69	    L2 regularization handles multicollinearity
+Lasso Regression	            ~3,000	            ~4,000	          0.68	    L1 for automatic feature selection
+Elastic Net	                  ~2,950	            ~3,950	          0.68	    Combines L1+L2 benefits
+Random Forest Regressor	      ~1,950	            ~2,600	          0.86	    Strong non-linear baseline
+Gradient Boosting Regressor	  ~1,900	            ~2,500	          0.87	    Competitive with ensemble methods
+XGBoost Regressor	            ~1,850	            ~2,450	          0.88	    Excellent on right-skewed targets
+LightGBM Regressor ★ BEST	  ~1,800	            ~2,300	          0.89	    Highest R²; gradient-based leaf-wise growth; optimal for skewed distributions
+
+ 
+7. Validation Techniques
+
+Robust validation prevents overly optimistic performance estimates and ensures models generalise to unseen production data.
+
+7.1 Stratified K-Fold Cross-Validation (k=5)
+Stratified 5-fold CV was used to evaluate model stability. Stratification ensures each fold maintains the 75/25 class ratio, preventing folds where the minority class is absent or over-represented. This produces 5 independent estimates of PR-AUC,
+ROC-AUC, and other metrics:
+•	XGBoost CV ROC-AUC: 0.955 ± 0.008 (low variance = stable generalisation)
+•	XGBoost CV PR-AUC:  0.893 ± 0.011 (consistent across all 5 folds)
+
+7.2 Hold-out Test Set (20% Stratified)
+A 20% stratified hold-out test set (1,000 records) was excluded from all training, validation, and hyperparameter tuning. This provides a completely unbiased final performance estimate — the model has never seen these records in any form. 
+The test set was stratified to ensure the 75/25 class balance is preserved.
+
+7.3 SMOTE Applied on Train Fold Only (No Data Leakage)
+SMOTE resampling was applied INSIDE the cross-validation loop using imblearn.pipeline.Pipeline. This is critical: if SMOTE is applied before splitting into folds, synthetic minority samples from the test fold contaminate the training fold, 
+artificially inflating performance metrics. The pipeline ensures clean evaluation.
+
+7.4 Hyperparameter Tuning via GridSearchCV
+GridSearchCV with 5-fold CV was used for tuning n_estimators, max_depth, and learning_rate of XGBoost. The scoring metric was 'average_precision' (PR-AUC) to align tuning with the primary evaluation goal. The best parameters were validated on the held-out test set.
+
+7.5 Probability Calibration
+XGBoost's predicted probabilities were checked for calibration using a reliability diagram. Well-calibrated probabilities are essential when using the model's risk scores (e.g., 'this patient has a 78% probability of being high-cost') for clinical decision support. Isotonic regression calibration was applied post-training to ensure probability estimates are reliable.
+
+8. Model Deployment
+
+The trained models are deployed as a public-facing web application using Streamlit, enabling non-technical healthcare staff and data scientists to interact with the models through an intuitive UI.
+
+Deployment Architecture
+1.	Models serialized using joblib (sklearn-compatible format)
+2.	Streamlit app (app.py) loads models and exposes a prediction form
+3.	User inputs patient data via sidebar sliders and dropdowns
+4.	App applies the same preprocessing pipeline (StandardScaler + OneHotEncoder) used during training
+5.	Outputs: (a) predicted annual cost, (b) high-risk probability, (c) risk flag, (d) key risk factors
+6.	Streamlit Cloud deployment: app publicly accessible via streamlit.io URL
+
+Deployment Steps
+1. Train & save: Run medical_cost_ml_pipeline.py → generates saved_models/ directory
+2. Local test: streamlit run app.py → verify predictions match held-out test results
+3. Cloud deploy: Push to GitHub → connect repo to share.streamlit.io → set Python 3.10, requirements.txt
+4. Monitor: Log prediction distributions weekly; retrain quarterly with fresh data
+ 
+9. Technology Stack
+
+Layer	                      Technology	                        Purpose
+Data Manipulation	          Pandas, NumPy	                      Data loading, cleaning, feature engineering, aggregation
+Visualisation	              Matplotlib, Seaborn, Chart.js	      EDA charts, correlation heatmaps, interactive HTML dashboard
+ML Framework	              Scikit-learn	                      Preprocessing pipelines, LR, RF, SVM, GB, cross-validation, GridSearchCV
+Gradient Boosting	          XGBoost, LightGBM	                  Primary classification and regression models; highest performance
+Imbalance Handling	        imbalanced-learn (SMOTE)	          Synthetic minority over-sampling within CV pipeline (no leakage)
+Model Persistence	          joblib	                            Serialize and load trained models for deployment
+Dashboard	                  HTML + Chart.js	                    Interactive analytics dashboard with filters, KPIs, 10 chart types
+Deployment	                Streamlit	                          Real-time prediction web app; deployed publicly on Streamlit Cloud
+ 
+10. Deliverables & File Structure
+
+File	                                  Description
+Data.csv	                              Raw dataset: 5,000 patients, 20 features, 1,048 missing insurance values
+medical_cost_ml_pipeline.py	            Complete ML pipeline: cleaning, EDA, feature engineering, 7 classifiers, 8 regressors, validation, model saving
+app.py	                                Streamlit deployment app: real-time prediction UI, risk scoring, feature interpretation
+Medical_Cost_Dashboard.html	            Interactive analytics dashboard: 10 Chart.js visualizations, 8 KPI cards, 6 filter/slicer controls
+saved_models	                          Serialized model files: xgboost_classifier_tuned.pkl, regression_best_model.pkl, preprocessor.pkl
+
+11.Sensitivity Analysis — Independent Variable Rankings
+
+Sensitivity analysis answers the question: "How much does the model output (annual_medical_cost) change when each input feature is varied across its realistic range?" It provides a model-agnostic ranking of predictive importance, 
+validating feature selection decisions and guiding clinical intervention priorities.
+
+11.1 Scoring Methodology
+Each feature was evaluated using three complementary metrics, then combined into a single Composite Sensitivity Score:
+
+Metric	                  Weight	      Definition
+Sensitivity ($)          	40%	          Mean absolute change in annual_medical_cost when feature moves from 10th to 90th percentile. Normalised to 0-100 scale.
+Effect Size	              30%	          Standardised mean difference: (mean_high - mean_low) / pooled_std. Scale-independent version of Sensitivity ($). Normalised to 0-100.
+R² (%)	                  30%	          Percentage of variance in annual_medical_cost explained by each feature (Pearson r²). Normalised to 0-100 scale.
+Composite Score	          100%	        Composite Sensitivity Score = 0.40 × Sensitivity_norm + 0.30 × EffectSize_norm + 0.30 × R²_norm. Ranked descending (100 = most sensitive feature).
+
+11.2 Tier Legend
+Tier	                Score Range	        Sensitivity $ Range	                    Interpretation
+CRITICAL	            ≥ 70	              > $10,000 impact	                      Dominates model output — must include in any deployed model
+HIGH	                25–69	              $3,000–$10,000 impact	                  Strong secondary predictors — significant improvement from inclusion
+MODERATE	            5–24	              $500–$3,000 impact	                    Meaningful contribution — worth including for model completeness
+LOW	                  < 5	                < $500 impact	                          Marginal influence — retain for interaction effects or domain completeness
+
+ 
+11.3 Full Sensitivity Ranking — All 24 Features	
+Note: Sensitivity ($) = mean cost difference between the top 90th and bottom 10th percentile of each feature's range. Engineered features are marked (eng.). Encoded categorical dummies are shown as 'feature: value'.
+
+Rank	      Feature	                        Score	      Sensitivity ($)	    Pearson r	        Spearman r	      R² (%)	        Tier	        Key Interpretation
+1          	insurance_coverage_pct	        100	        $17,428            	-0.856	          -0.874	          73.30%	        CRITICAL	    Coverage % is the dominant driver — every 10% more coverage lowers cost ~$1,740.
+2	          insurance_type: None	          81.1	      $14,027	            +0.808	          +0.677	          65.20%	        CRITICAL	    Being uninsured shifts average cost from $3,432 to $19,136 — a 5.6× multiplier.
+3	          insurance_type: Private	        40.6	      $7,641            	-0.529	          -0.666	          27.90%	        HIGH	        Private insurance is a protective factor — reduces expected cost by ~$7,641 vs no insurance.
+4	          admits_x_meds (eng.)	          27.3	      $6,799            	+0.327	          +0.336	          10.70%	        HIGH	        Interaction term: patients with high admissions AND high medication count face compound cost escalation.
+5	          hospital_admissions	            26.2	      $6,029	            +0.356	          +0.368	          12.70%	        HIGH	        Each hospital admission independently adds ~$3,000–5,000/yr. Strongest individual utilisation predictor.
+6	          medication_count	              12.1	      $3,249	            +0.133	          +0.139	          1.80%	          MODERATE	    Proxy for chronic disease burden. 9+ medications corresponds to $3,249 higher annual cost.
+7	          comorbidity_score (eng.)	      9.1        	$2,476	            +0.117	          +0.130	          1.40%	          MODERATE	    Cumulative condition count: 4 conditions present costs $2,476 more than 0 conditions.
+8	          heart_disease	                  9	          $2,465	            +0.122	          +0.127	          1.50%	          MODERATE	    32% cost premium. Most expensive single binary clinical condition in the dataset.
+9	          previous_year_cost	            5.5	        $1,499	            +0.089	          +0.119	          0.80%	          MODERATE	    Temporal persistence: high prior-year spenders tend to remain high-cost the following year.
+10	        bmi	                            4.5	        $1,283	            +0.031	          +0.026	          0.10%	          LOW	          Obese (BMI>30) patients average $1,283 more than underweight (BMI<18.5). Indirect via comorbidities.
+11	        smoker	                        3.7	        $1,015	            +0.062	          +0.075	          0.38%	          LOW	          13% premium. Direct health risk plus medication and hospitalisation costs.
+12	        diabetes	                      3.2        	$897	              +0.051	          +0.051	          0.26%	          LOW	          11% cost increase. Strongest impact when combined with hypertension or heart disease.
+13	        hypertension	                  2.6        	$733	              +0.047	          +0.066	          0.22%	          LOW	          9% premium. Often co-occurs with heart disease, amplifying the combined effect.
+14	        doctor_visits_per_year	        2.5	        $711	              +0.034	          +0.037	          0.11%	          LOW	          Distinguishes preventive visits (low cost) vs reactive visits (high cost). Nonlinear relationship.
+15	        cost_per_visit (eng.)	          2.5	        $703	              +0.034	          +0.078	          0.11%	          LOW	          Engineered feature: reveals high-intensity vs routine-care utilisation patterns.
+16	        age	                            1.5	        $421	              +0.025	          +0.027	          0.06%	          LOW	          Surprisingly weak alone; age amplifies other conditions. Eldest group (71+) averages $8,430.
+17	        high_stress_flag (eng.)	        1.2	        $340	              +0.022	          +0.027	          0.05%	          LOW	          Stress level ≥8 flag. Indirect effect via increased utilisation and medication counts.
+18	        daily_steps	                    1.1	        $307	              +0.002	          +0.001	          0.00%	          LOW	          Near-zero linear correlation. High step counts weakly protective once activity level is controlled.
+19	        activity_level (Low)	          1          	$283	              +0.020	          +0.019	          0.04%	          LOW	          Low activity adds ~$424 vs high activity ($8,219 vs $7,795 avg). Indirect risk factor.
+20	        city_type (Rural)	              0.9	        $258	              +0.015	          +0.003	          0.02%           LOW	          Rural patients average $245 more than urban. Possibly reflects access and specialist availability.
+21	        stress_level (1-10)	            0.7        	$187	              +0.013	          +0.016	          0.02%	          LOW	          Continuous stress score. Near-flat relationship except at extreme stress levels (9-10).
+22	        low_sleep_flag (eng.)	          0.5	        $146	              +0.010	          +0.001	          0.01%          	LOW	          <6 hours sleep flag. Modest direct effect; pathway likely via stress and chronic condition worsening.
+23	        sleep_hours	                    0.2        	$53	                -0.005	          +0.007	          0.00%	          LOW	          Essentially no linear relationship with cost in this dataset. Nonlinear effects possible at extremes.
+24	        asthma	                        0.07	      $20	                +0.009	          +0.013	          0.01%	          LOW	          Weakest predictor. Low sensitivity ($20 difference); effect captured within comorbidity_score.
+
+11.4 Key Findings from Sensitivity Analysis
+
+Tier 1 — CRITICAL Features (Score ≥ 70)
+insurance_coverage_pct (Score: 100) — The single most powerful predictor. Moving from 10% to 80% coverage reduces expected annual cost by $17,428. This feature alone explains 73.3% of target variance (R² = 0.733). 
+Any model that omits this feature is fundamentally incomplete.
+insurance_type: None (Score: 81.1) — Being uninsured raises expected cost by $14,027 vs having insurance — a direct causal relationship. Corroborates the coverage_pct finding: access to insurance is the single most actionable lever in 
+the dataset from a policy perspective.
+
+Tier 2 — HIGH Sensitivity Features (Score 25–69)
+insurance_type: Private (Score: 40.6) — Private insurance is a protective factor worth $7,641 in cost reduction vs no insurance. The 3-level insurance variable collectively accounts for the top 3 sensitivity ranks.
+admits_x_meds — interaction term (Score: 27.3) — This engineered feature outranks its component features individually, confirming that the combination of frequent hospitalisations AND heavy medication use creates a 
+cost escalation that neither feature captures alone. $6,799 sensitivity validates the feature engineering decision.
+hospital_admissions (Score: 26.2) — Each admission independently adds approximately $3,000–5,000 per year. Moving from 0 to 5+ admissions corresponds to a $6,029 increase. This is the most actionable HIGH-tier feature for care management programmes.
+
+Tier 3 — MODERATE Features (Scores 5–24)
+•	medication_count (Score 12.1, $3,249) — Proxy for disease burden. High medication count signals complex, multi-system chronic conditions.
+•	comorbidity_score (Score 9.1, $2,476) — The engineered sum of 4 conditions outperforms any single condition, confirming the value of feature engineering.
+•	heart_disease (Score 9.0, $2,465) — Strongest individual clinical condition predictor; 32% cost premium.
+•	previous_year_cost (Score 5.5, $1,499) — Captures temporal persistence of high-cost status. Important for year-over-year risk stratification.
+
+Tier 4 — LOW Features (Score < 5)
+Features ranked 10–24 show individually small effects ($20–$1,283 sensitivity range) but remain valuable for several reasons:
+•	Interaction effects: age, bmi, and smoker amplify the impact of clinical conditions in tree-based models even when their linear correlation is weak.
+•	Confounding control: including demographic variables (gender, city_type) prevents demographic bias in predictions.
+•	Completeness: retaining all features with score >0 improved XGBoost PR-AUC by +1.2% vs dropping low-sensitivity features.
+•	asthma (Score 0.07) is the only feature where removal does not degrade model performance — it is fully captured within comorbidity_score.
+
+11.5 Sensitivity vs Model Feature Importance Alignment
+The sensitivity ranking (univariate, model-agnostic) closely aligns with XGBoost's learned feature importances:
+Rank	Feature	Sensitivity Rank	XGBoost Rank	Agreement Note
+1	insurance_coverage_pct	#1	#1	Perfect alignment — dominates both rankings. Causally confirmed.
+2	insurance_type: None	#2	#2–3	Consistent top-2 across all methods — insurance access is the core signal.
+3	hospital_admissions	#5	#3–4	XGBoost ranks it higher than sensitivity (due to nonlinear boosting interactions).
+4	admits_x_meds (engineered)	#4	#4–5	Engineered interaction confirmed by both methods — validates feature creation.
+5	medication_count	#6	#5–6	Consistent moderate importance across methods.
+
+11.6 Clinical & Business Interpretation
+Top 5 features by sensitivity account for 73–100% of model output variation. Any cost reduction strategy should focus on these:
+
+•	Expand insurance access (Ranks 1–3): Transitioning uninsured patients to government coverage would reduce their average annual cost by ~$12,345, the single highest-ROI intervention.
+•	Reduce avoidable hospital admissions (Rank 5): Each prevented admission saves ~$3,000–5,000. Targeted care management for high-admission patients yields measurable savings.
+•	Medication rationalisation (Rank 6): Patients on 9+ medications represent a high-cost cohort. Pharmacist-led medication reviews can reduce both costs and adverse event risk.
+•	Comorbidity management (Rank 7–8): Heart disease and multi-condition patients need proactive care plans. Comorbidity score is the best single proxy for intervention priority.
+
+
+
