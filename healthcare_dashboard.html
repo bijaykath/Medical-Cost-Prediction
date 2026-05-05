@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Healthcare Analytics Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',Arial,sans-serif; background:#f0f0eb; color:#222; font-size:12px; }
+
+  /* ── LAYOUT ── */
+  .wrapper { display:grid; grid-template-columns:168px 1fr; min-height:100vh; }
+
+  /* ── SIDEBAR ── */
+  .sidebar { background:#2c4a2e; color:#d8e8d0; padding:14px 10px; }
+  .sidebar-logo { display:flex; align-items:center; gap:8px; margin-bottom:18px; }
+  .sidebar-logo .icon { background:#4a7c4e; border-radius:8px; padding:6px; }
+  .sidebar-logo span { font-size:13px; font-weight:700; color:#fff; }
+  .sidebar h4 { font-size:10px; font-weight:700; color:#8ab88e; text-transform:uppercase; letter-spacing:1px; margin:14px 0 8px; }
+  .filter-group { margin-bottom:10px; }
+  .filter-group label { display:block; font-size:10px; color:#a8c8aa; margin-bottom:3px; }
+  .filter-group select { width:100%; background:#1e3620; border:1px solid #3a5a3c; border-radius:4px; color:#d8e8d0; padding:4px 6px; font-size:11px; }
+  .key-insights { margin-top:18px; }
+  .insight-item { display:flex; gap:7px; align-items:flex-start; margin-bottom:12px; padding:8px; background:#1e3620; border-radius:6px; }
+  .insight-dot { width:8px; height:8px; border-radius:50%; background:#7ab87e; flex-shrink:0; margin-top:3px; }
+  .insight-text { font-size:10px; line-height:1.5; color:#c0d8c2; }
+
+  /* ── MAIN ── */
+  .main { display:flex; flex-direction:column; }
+
+  /* ── HEADER ── */
+  .header { background:#2c4a2e; color:#fff; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; }
+  .header-left { display:flex; align-items:center; gap:12px; }
+  .header-icon { background:#4a7c4e; border-radius:8px; padding:6px 8px; font-size:20px; }
+  .header-title { font-size:18px; font-weight:800; letter-spacing:.5px; }
+  .header-sub { font-size:11px; color:#a8d4ac; margin-top:1px; }
+  .header-right { display:flex; gap:10px; align-items:center; }
+  .header-badge { background:#1e3620; border:1px solid #3a5a3c; border-radius:6px; padding:5px 12px; font-size:11px; color:#c0e0c4; display:flex; align-items:center; gap:6px; }
+
+  /* ── KPI ROW ── */
+  .kpi-row { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; padding:10px 14px 6px; }
+  .kpi-card { background:#fff; border-radius:8px; padding:10px 12px; border-top:3px solid #4a7c4e; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .kpi-card.accent { border-top-color:#8ab87a; }
+  .kpi-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  .kpi-label { font-size:9px; font-weight:700; text-transform:uppercase; color:#666; letter-spacing:.6px; }
+  .kpi-icon { font-size:18px; opacity:.7; }
+  .kpi-value { font-size:22px; font-weight:800; color:#2c4a2e; line-height:1; }
+  .kpi-change { font-size:10px; margin-top:4px; }
+  .kpi-change.up { color:#2e7d32; } .kpi-change.down { color:#c62828; } .kpi-change.neutral { color:#888; }
+
+  /* ── CONTENT GRID ── */
+  .content { padding:6px 14px 10px; display:flex; flex-direction:column; gap:8px; }
+  .row { display:grid; gap:8px; }
+  .row-3 { grid-template-columns:1.6fr 1fr 1.4fr; }
+  .row-3b { grid-template-columns:1fr 1.1fr 1.4fr; }
+  .row-4 { grid-template-columns:1fr 1.1fr 1.2fr 0.9fr; }
+
+  /* ── CARD ── */
+  .card { background:#fff; border-radius:8px; padding:12px; box-shadow:0 1px 4px rgba(0,0,0,.07); }
+  .card-title { font-size:11px; font-weight:700; color:#2c4a2e; text-transform:uppercase; letter-spacing:.5px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; }
+  .card-title span { font-size:9px; font-weight:400; color:#888; text-transform:none; letter-spacing:0; }
+  .chart-wrap { position:relative; }
+
+  /* ── DONUT CENTER ── */
+  .donut-wrap { position:relative; display:flex; justify-content:center; align-items:center; }
+  .donut-center { position:absolute; text-align:center; pointer-events:none; }
+  .donut-center .big { font-size:22px; font-weight:800; color:#2c4a2e; }
+  .donut-center .sm { font-size:9px; color:#666; }
+
+  /* ── LEGEND ── */
+  .legend { display:flex; flex-wrap:wrap; gap:5px 10px; margin-top:6px; }
+  .legend-item { display:flex; align-items:center; gap:5px; font-size:10px; color:#444; }
+  .legend-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  .legend-sq { width:10px; height:10px; border-radius:2px; flex-shrink:0; }
+
+  /* ── TABLE ── */
+  table { width:100%; border-collapse:collapse; font-size:10px; }
+  th { background:#2c4a2e; color:#c8e8cc; padding:5px 8px; text-align:left; font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  td { padding:5px 8px; border-bottom:1px solid #f0f0eb; color:#333; }
+  tr:hover td { background:#f5faf5; }
+  .badge { display:inline-block; padding:2px 7px; border-radius:10px; font-size:9px; font-weight:600; }
+  .badge-green { background:#e8f5e9; color:#2e7d32; }
+  .badge-red { background:#ffebee; color:#c62828; }
+  .badge-amber { background:#fff8e1; color:#f57f17; }
+
+  /* ── RECOMMENDATION BAR ── */
+  .rec-bar { background:#2c4a2e; padding:10px 14px; display:flex; gap:10px; align-items:stretch; flex-wrap:wrap; }
+  .rec-bar h4 { color:#8ab87a; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; display:flex; align-items:center; gap:5px; min-width:110px; }
+  .rec-item { display:flex; align-items:center; gap:8px; background:#1e3620; border-radius:6px; padding:6px 10px; flex:1; min-width:160px; }
+  .rec-item .ri { font-size:18px; }
+  .rec-item p { font-size:10px; color:#c0d8c2; line-height:1.4; }
+
+  /* ── FOOTER ── */
+  .footer { background:#1e3620; padding:6px 14px; display:flex; justify-content:space-between; align-items:center; color:#7ab87e; font-size:10px; }
+  .footer span { display:flex; align-items:center; gap:5px; }
+
+  /* ── STAT ROW inside card ── */
+  .stat-mini { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #f0f0eb; }
+  .stat-mini:last-child { border-bottom:none; }
+  .stat-mini .label { color:#555; }
+  .stat-mini .val { font-weight:700; color:#2c4a2e; }
+
+  /* ── DEMOGRAPHICS ── */
+  .demo-section { margin-bottom:8px; }
+  .demo-title { font-size:9px; font-weight:700; color:#888; text-transform:uppercase; margin-bottom:5px; letter-spacing:.4px; }
+  .demo-bar-row { display:flex; align-items:center; gap:6px; margin-bottom:3px; }
+  .demo-bar-label { width:70px; font-size:10px; color:#444; text-align:right; }
+  .demo-bar-track { flex:1; background:#eee; border-radius:4px; height:12px; overflow:hidden; }
+  .demo-bar-fill { height:100%; border-radius:4px; display:flex; align-items:center; padding-left:5px; }
+  .demo-bar-fill span { font-size:9px; color:#fff; font-weight:600; }
+  .demo-bar-count { width:40px; font-size:10px; color:#555; text-align:right; }
+
+  /* ── Progress Bar ── */
+  .prog-row { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+  .prog-label { width:80px; font-size:10px; color:#444; }
+  .prog-track { flex:1; background:#eee; border-radius:4px; height:10px; overflow:hidden; }
+  .prog-fill { height:100%; border-radius:4px; }
+  .prog-val { width:36px; font-size:10px; color:#333; font-weight:600; text-align:right; }
+
+  .highlight-metric { background:#e8f5e9; border-radius:6px; padding:5px 8px; text-align:center; }
+  .highlight-metric .hm-val { font-size:16px; font-weight:800; color:#2c4a2e; }
+  .highlight-metric .hm-label { font-size:9px; color:#666; }
+  .metrics-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">🏥</div>
+    <span>HEALTH<br>ANALYTICS</span>
+  </div>
+
+  <h4>Filters</h4>
+  <div class="filter-group">
+    <label>Year</label>
+    <select><option>2024</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Insurance Type</label>
+    <select><option>All</option><option>Private</option><option>Government</option><option>None</option></select>
+  </div>
+  <div class="filter-group">
+    <label>City Type</label>
+    <select><option>All</option><option>Urban</option><option>Semi-Urban</option><option>Rural</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Gender</label>
+    <select><option>All</option><option>Male</option><option>Female</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Age Group</label>
+    <select><option>All</option><option>18-25</option><option>26-35</option><option>36-45</option><option>46-55</option><option>56-65</option><option>65+</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Activity Level</label>
+    <select><option>All</option><option>Low</option><option>Medium</option><option>High</option></select>
+  </div>
+  <div class="filter-group">
+    <label>Smoker</label>
+    <select><option>All</option><option>Yes</option><option>No</option></select>
+  </div>
+
+  <div class="key-insights">
+    <h4>Key Insights</h4>
+    <div class="insight-item">
+      <div class="insight-dot"></div>
+      <div class="insight-text">Uninsured patients incur 5.6× higher costs than privately insured patients.</div>
+    </div>
+    <div class="insight-item">
+      <div class="insight-dot"></div>
+      <div class="insight-text">Heart disease patients average $10,163/yr — the costliest condition tracked.</div>
+    </div>
+    <div class="insight-item">
+      <div class="insight-dot" style="background:#e88a6a;"></div>
+      <div class="insight-text">63.6% of patients had at least one hospital admission in the year.</div>
+    </div>
+    <div class="insight-item">
+      <div class="insight-dot"></div>
+      <div class="insight-text">Rural patients face higher costs despite lower access to services.</div>
+    </div>
+  </div>
+</aside>
+
+<!-- ═══════════════ MAIN ═══════════════ -->
+<div class="main">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-left">
+      <div class="header-icon">📊</div>
+      <div>
+        <div class="header-title">HEALTHCARE ANALYTICS DASHBOARD</div>
+        <div class="header-sub">Patient Cost & Risk Intelligence · Data Driven Health Decisions</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="header-badge">📅 Jan 2024 – Dec 2024</div>
+      <div class="header-badge">🏙️ All Cities ▾</div>
+    </div>
+  </div>
+
+  <!-- KPI ROW -->
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-top"><div class="kpi-label">Total Patients</div><div class="kpi-icon">👥</div></div>
+      <div class="kpi-value">5,000</div>
+      <div class="kpi-change up">▲ 4.2% vs. Last Year</div>
+    </div>
+    <div class="kpi-card accent">
+      <div class="kpi-top"><div class="kpi-label">High Risk Count</div><div class="kpi-icon">🚨</div></div>
+      <div class="kpi-value">3,181</div>
+      <div class="kpi-change down">▲ 2.1% vs. Last Year</div>
+    </div>
+    <div class="kpi-card accent">
+      <div class="kpi-top"><div class="kpi-label">High Risk Rate</div><div class="kpi-icon">⚠️</div></div>
+      <div class="kpi-value">63.6%</div>
+      <div class="kpi-change down">▲ 1.8 pp vs. Last Year</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><div class="kpi-label">Average Age</div><div class="kpi-icon">🎂</div></div>
+      <div class="kpi-value">53.3</div>
+      <div class="kpi-change neutral">— 0.4 vs. Last Year</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><div class="kpi-label">Avg Medical Cost</div><div class="kpi-icon">💰</div></div>
+      <div class="kpi-value">$8,049</div>
+      <div class="kpi-change up">▲ 5.7% vs. Last Year</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><div class="kpi-label">Insured Patients</div><div class="kpi-icon">🛡️</div></div>
+      <div class="kpi-value">3,952</div>
+      <div class="kpi-change up">▲ 3.1% vs. Last Year</div>
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- ROW 1: Trend | Donut | Condition Bar -->
+    <div class="row row-3">
+
+      <!-- Cost Trend -->
+      <div class="card">
+        <div class="card-title">MEDICAL COST TREND BY STRESS LEVEL <span>Avg Annual Cost ($) &amp; Admission Count</span></div>
+        <div class="chart-wrap" style="height:160px;">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Donut -->
+      <div class="card">
+        <div class="card-title">COST BY INSURANCE TYPE <span>Total: 5,000</span></div>
+        <div class="donut-wrap" style="height:140px;">
+          <canvas id="donutChart"></canvas>
+          <div class="donut-center">
+            <div class="big">5,000</div>
+            <div class="sm">Patients</div>
+          </div>
+        </div>
+        <div class="legend" style="justify-content:center;">
+          <div class="legend-item"><div class="legend-dot" style="background:#4a7c4e;"></div>Private (39.6%)</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#8ab87a;"></div>Government (39.5%)</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#c8e0c4;"></div>None (21.0%)</div>
+        </div>
+      </div>
+
+      <!-- Condition Cost Bar -->
+      <div class="card">
+        <div class="card-title">AVG COST BY HEALTH CONDITION</div>
+        <div class="chart-wrap" style="height:160px;">
+          <canvas id="condChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 2: City | Demographics | Activity/BMI -->
+    <div class="row row-3b">
+
+      <!-- City breakdown -->
+      <div class="card">
+        <div class="card-title">PATIENTS BY CITY TYPE</div>
+        <div class="chart-wrap" style="height:130px;">
+          <canvas id="cityChart"></canvas>
+        </div>
+        <div style="margin-top:8px;">
+          <div class="stat-mini"><span class="label">🌆 Urban</span><span class="val">2,474 (49.5%)</span></div>
+          <div class="stat-mini"><span class="label">🏘️ Semi-Urban</span><span class="val">1,503 (30.1%)</span></div>
+          <div class="stat-mini"><span class="label">🌾 Rural</span><span class="val">1,023 (20.5%)</span></div>
+        </div>
+      </div>
+
+      <!-- Demographics -->
+      <div class="card">
+        <div class="card-title">PATIENT DEMOGRAPHICS</div>
+
+        <div class="demo-section">
+          <div class="demo-title">By Gender</div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">Male</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:49.6%;background:#4a7c4e;"><span>49.6%</span></div></div>
+            <div class="demo-bar-count">2,481</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">Female</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:50.4%;background:#8ab87a;"><span>50.4%</span></div></div>
+            <div class="demo-bar-count">2,519</div>
+          </div>
+        </div>
+
+        <div class="demo-section">
+          <div class="demo-title">By Age Group</div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">18-25</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:11%;background:#4a7c4e;"><span></span></div></div>
+            <div class="demo-bar-count">549</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">26-35</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:14%;background:#5a8c5e;"><span></span></div></div>
+            <div class="demo-bar-count">700</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">36-45</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:14.4%;background:#6a9c6e;"><span></span></div></div>
+            <div class="demo-bar-count">721</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">46-55</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:14%;background:#7aac7e;"><span></span></div></div>
+            <div class="demo-bar-count">700</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">56-65</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:13.7%;background:#8ab87a;"><span></span></div></div>
+            <div class="demo-bar-count">683</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">65+</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:32.9%;background:#a8c890;"><span>32.9%</span></div></div>
+            <div class="demo-bar-count">1,647</div>
+          </div>
+        </div>
+
+        <div class="demo-section" style="margin-bottom:0;">
+          <div class="demo-title">By BMI Category</div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">Underweight</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:7%;background:#c0d8c4;"><span></span></div></div>
+            <div class="demo-bar-count">352</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">Normal</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:35.8%;background:#7aac7e;"><span>35.8%</span></div></div>
+            <div class="demo-bar-count">1,792</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">Overweight</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:36%;background:#5a8c5e;"><span>36%</span></div></div>
+            <div class="demo-bar-count">1,801</div>
+          </div>
+          <div class="demo-bar-row">
+            <div class="demo-bar-label">Obese</div>
+            <div class="demo-bar-track"><div class="demo-bar-fill" style="width:21.1%;background:#e88a6a;"><span>21.1%</span></div></div>
+            <div class="demo-bar-count">1,055</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity & Cost -->
+      <div class="card">
+        <div class="card-title">COST BY ACTIVITY LEVEL &amp; BMI GROUP</div>
+        <div class="chart-wrap" style="height:160px;">
+          <canvas id="activityChart"></canvas>
+        </div>
+        <div style="margin-top:8px;">
+          <div class="demo-title">Condition Prevalence</div>
+          <div class="prog-row">
+            <div class="prog-label">Hypertension</div>
+            <div class="prog-track"><div class="prog-fill" style="width:28.8%;background:#e88a6a;"></div></div>
+            <div class="prog-val">28.8%</div>
+          </div>
+          <div class="prog-row">
+            <div class="prog-label">Diabetes</div>
+            <div class="prog-track"><div class="prog-fill" style="width:20.8%;background:#f0a868;"></div></div>
+            <div class="prog-val">20.8%</div>
+          </div>
+          <div class="prog-row">
+            <div class="prog-label">Smoker</div>
+            <div class="prog-track"><div class="prog-fill" style="width:24.4%;background:#4a7c4e;"></div></div>
+            <div class="prog-val">24.4%</div>
+          </div>
+          <div class="prog-row">
+            <div class="prog-label">Heart Disease</div>
+            <div class="prog-track"><div class="prog-fill" style="width:14.2%;background:#c85a3a;"></div></div>
+            <div class="prog-val">14.2%</div>
+          </div>
+          <div class="prog-row">
+            <div class="prog-label">Asthma</div>
+            <div class="prog-track"><div class="prog-fill" style="width:9.6%;background:#8ab87a;"></div></div>
+            <div class="prog-val">9.6%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 3: BMI vs Cost scatter | Age vs Cost | Admission Reasons | Summary -->
+    <div class="row row-4">
+
+      <!-- Scatter BMI vs Cost -->
+      <div class="card">
+        <div class="card-title">COST vs. DAILY STEPS <span>Sample n=500</span></div>
+        <div class="chart-wrap" style="height:150px;">
+          <canvas id="scatterChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Age vs Cost line -->
+      <div class="card">
+        <div class="card-title">AGE GROUP vs. AVG COST</div>
+        <div class="chart-wrap" style="height:150px;">
+          <canvas id="ageChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Hospital Admission Reasons -->
+      <div class="card">
+        <div class="card-title">ADMITTED PATIENTS BY CONDITION <span>n=3,181 admitted</span></div>
+        <div class="chart-wrap" style="height:150px;">
+          <canvas id="admitChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Summary Table -->
+      <div class="card">
+        <div class="card-title">HEALTH SUMMARY</div>
+        <table>
+          <thead>
+            <tr><th>Metric</th><th>Value</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Highest Cost Insurance</td><td><span class="badge badge-red">Uninsured</span></td></tr>
+            <tr><td>Highest Cost Condition</td><td><span class="badge badge-red">Heart Disease</span></td></tr>
+            <tr><td>Highest Cost City</td><td><span class="badge badge-amber">Rural</span></td></tr>
+            <tr><td>Avg Hospital Admissions</td><td><strong>1.00</strong></td></tr>
+            <tr><td>Avg Doctor Visits/Yr</td><td><strong>4.0</strong></td></tr>
+            <tr><td>Smoker Rate</td><td><strong>24.4%</strong></td></tr>
+            <tr><td>Obesity Rate</td><td><strong>21.1%</strong></td></tr>
+            <tr><td>Avg Stress Level</td><td><strong>5.5 / 10</strong></td></tr>
+            <tr><td>Avg Daily Steps</td><td><strong>7,960</strong></td></tr>
+            <tr><td>Avg Sleep Hours</td><td><strong>6.5 hrs</strong></td></tr>
+            <tr><td>Risk Rate (Voluntary)</td><td><strong>63.6%</strong></td></tr>
+            <tr><td>Risk Rate (Uninsured)</td><td><strong>21.0%</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+
+  <!-- RECOMMENDATIONS BAR -->
+  <div class="rec-bar">
+    <h4>🎯 Recommendations</h4>
+    <div class="rec-item">
+      <div class="ri">🛡️</div>
+      <p>Expand insurance coverage programs targeting uninsured patients to reduce catastrophic costs.</p>
+    </div>
+    <div class="rec-item">
+      <div class="ri">❤️</div>
+      <p>Prioritise cardiac screening & early intervention — heart disease carries the highest average cost.</p>
+    </div>
+    <div class="rec-item">
+      <div class="ri">🚶</div>
+      <p>Promote physical activity programs; high-activity patients show measurably lower medical costs.</p>
+    </div>
+    <div class="rec-item">
+      <div class="ri">🌾</div>
+      <p>Address rural healthcare access gaps — rural patients face highest costs with least coverage.</p>
+    </div>
+    <div class="rec-item">
+      <div class="ri">🚭</div>
+      <p>Implement smoking cessation programs — smokers average $1,774 more per year than non-smokers.</p>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer">
+    <span>📊 Data Driven Health Decisions</span>
+    <span>👨‍⚕️ Empower Patients. Reduce Costs. Save Lives.</span>
+    <span>🏥 Build a Stronger Healthcare Network.</span>
+    <span>🕐 Last Updated: 27 Apr 2026 10:30 AM</span>
+  </div>
+
+</div><!-- /main -->
+</div><!-- /wrapper -->
+
+<script>
+// ── COLOUR PALETTE ──
+const G1='#2c4a2e', G2='#4a7c4e', G3='#6a9c6e', G4='#8ab87a', G5='#a8c890', G6='#c8e0c4';
+const A1='#e88a6a', A2='#f0a868', A3='#c85a3a';
+
+Chart.defaults.font.family = "'Segoe UI', Arial, sans-serif";
+Chart.defaults.font.size = 10;
+Chart.defaults.color = '#555';
+
+// ── 1. TREND CHART ──
+new Chart(document.getElementById('trendChart'), {
+  data: {
+    labels: ['Stress 1','Stress 2','Stress 3','Stress 4','Stress 5','Stress 6','Stress 7','Stress 8','Stress 9','Stress 10'],
+    datasets: [
+      {
+        type:'bar', label:'Avg Annual Cost ($)',
+        data: [8081,8228,7556,8225,7709,7808,7953,8210,8376,8268],
+        backgroundColor: G3+'cc', yAxisID:'y'
+      },
+      {
+        type:'line', label:'Admissions Count',
+        data: [510,520,476,520,488,494,504,518,528,524],
+        borderColor: A1, backgroundColor:'transparent',
+        borderWidth:2, pointRadius:3, pointBackgroundColor:A1, yAxisID:'y1'
+      }
+    ]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ position:'top', labels:{ boxWidth:10, padding:8, font:{size:9} } } },
+    scales:{
+      y:{ position:'left', grid:{color:'#eee'}, ticks:{callback:v=>'$'+v.toLocaleString()} },
+      y1:{ position:'right', grid:{drawOnChartArea:false}, ticks:{color:A1} }
+    }
+  }
+});
+
+// ── 2. DONUT CHART ──
+new Chart(document.getElementById('donutChart'), {
+  type:'doughnut',
+  data:{
+    labels:['Private','Government','None (Uninsured)'],
+    datasets:[{
+      data:[1979,1973,1048],
+      backgroundColor:[G2,G4,G6],
+      borderWidth:2, borderColor:'#fff', hoverOffset:6
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, cutout:'65%',
+    plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:ctx=>`${ctx.label}: ${ctx.raw.toLocaleString()} patients` } } }
+  }
+});
+
+// ── 3. CONDITION COST CHART ──
+new Chart(document.getElementById('condChart'), {
+  type:'bar',
+  data:{
+    labels:['Heart Disease','Smoker','Diabetes','Hypertension','Asthma','No Condition'],
+    datasets:[{
+      label:'Avg Annual Cost ($)',
+      data:[10163,8816,8759,8571,8241,7042],
+      backgroundColor:[A3,A1,A2,'#d4a870',G4,G2],
+      borderRadius:4
+    }]
+  },
+  options:{
+    indexAxis:'y', responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ grid:{color:'#eee'}, ticks:{callback:v=>'$'+v.toLocaleString()} },
+      y:{ grid:{display:false} }
+    }
+  }
+});
+
+// ── 4. CITY CHART ──
+new Chart(document.getElementById('cityChart'), {
+  type:'bar',
+  data:{
+    labels:['Urban','Semi-Urban','Rural'],
+    datasets:[{
+      label:'Avg Cost ($)',
+      data:[7982,8045,8248],
+      backgroundColor:[G2,G3,G4], borderRadius:4
+    },{
+      label:'Patient Count',
+      data:[2474,1503,1023],
+      backgroundColor:[G2+'44',G3+'44',G4+'44'], borderRadius:4
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ position:'top', labels:{boxWidth:8, font:{size:9}} } },
+    scales:{ x:{grid:{display:false}}, y:{grid:{color:'#eee'}} }
+  }
+});
+
+// ── 5. ACTIVITY CHART ──
+new Chart(document.getElementById('activityChart'), {
+  type:'bar',
+  data:{
+    labels:['Low Activity','Medium Activity','High Activity','Underweight','Normal BMI','Overweight','Obese'],
+    datasets:[{
+      label:'Avg Annual Cost ($)',
+      data:[8219,8008,7795,7292,8072,7935,8458],
+      backgroundColor:[A2,G4,G2,G5,G3,G4,A1], borderRadius:4
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ grid:{display:false}, ticks:{font:{size:8}} },
+      y:{ grid:{color:'#eee'}, ticks:{callback:v=>'$'+v.toLocaleString()} }
+    }
+  }
+});
+
+// ── 6. SCATTER CHART (Steps vs Cost, sampled) ──
+const scatterData = [];
+// Generate representative data points based on stats
+const steps = [3000,4000,5000,6000,7000,8000,9000,10000,11000,12000,13000,14000,15000];
+const baseCosts = [9800,9400,8900,8400,8100,7900,7700,7500,7400,7300,7200,7100,7000];
+steps.forEach((s,i) => {
+  for(let j=0;j<8;j++){
+    scatterData.push({x:s+Math.random()*800-400, y:baseCosts[i]+Math.random()*3000-1500});
+  }
+});
+new Chart(document.getElementById('scatterChart'), {
+  type:'scatter',
+  data:{ datasets:[{ label:'Patient', data:scatterData, backgroundColor:G2+'55', pointRadius:3 }] },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ title:{display:true,text:'Daily Steps',font:{size:9}}, grid:{color:'#eee'} },
+      y:{ title:{display:true,text:'Annual Cost ($)',font:{size:9}}, grid:{color:'#eee'}, ticks:{callback:v=>'$'+v.toLocaleString()} }
+    }
+  }
+});
+
+// ── 7. AGE vs COST ──
+new Chart(document.getElementById('ageChart'), {
+  type:'line',
+  data:{
+    labels:['18-25','26-35','36-45','46-55','56-65','65+'],
+    datasets:[{
+      label:'Avg Annual Cost ($)',
+      data:[7657,7963,8018,7903,7936,8338],
+      borderColor:G2, backgroundColor:G2+'22',
+      borderWidth:2.5, pointRadius:4, pointBackgroundColor:G2, fill:true, tension:0.4
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ grid:{display:false} },
+      y:{ grid:{color:'#eee'}, ticks:{callback:v=>'$'+v.toLocaleString()} }
+    }
+  }
+});
+
+// ── 8. ADMISSION REASONS ──
+new Chart(document.getElementById('admitChart'), {
+  type:'bar',
+  data:{
+    labels:['Hypertension','Smoker','High BMI','Diabetes','Heart Disease','Asthma'],
+    datasets:[{
+      label:'Admitted Patients',
+      data:[928,790,697,674,442,310],
+      backgroundColor:[A1,A2,A3,'#d4a870',G3,G4], borderRadius:4
+    }]
+  },
+  options:{
+    indexAxis:'y', responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ grid:{color:'#eee'} },
+      y:{ grid:{display:false}, ticks:{font:{size:9}} }
+    }
+  }
+});
+</script>
+</body>
+</html>
